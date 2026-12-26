@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Tessere</title>
+<meta name="claude:search" content="Raccoglitore di tessere fedeltà con codici a barre e QR. Si scorrono le tessere colorate in una galleria in stile Cover Flow su fondo nero, se ne tocca una e il codice appare grande su bianco per la cassa. Si aggiungono da screenshot o a mano, si modificano e si eliminano.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tessere">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icona.png">
+<link rel="icon" href="icona.png">
+<style>
+:root{color-scheme:dark;--ink:#f4f4f2;--dim:#a3a3a0;--panel:#1c1c1d;--line:#3a3a3c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+.btn{min-height:50px;padding:0 20px;border-radius:14px;background:var(--panel);font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.btn.main{background:#fff;color:#000}
+.btn.bad{color:#ff8a80}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#home{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 14px)}
+#home header{padding:14px 20px 0}
+h1{font-size:30px;line-height:1.1;margin:0;font-weight:750;letter-spacing:-.02em}
+#hint{margin:8px 0 0;font-size:15px;color:var(--dim)}
+#flow{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;position:relative}
+#flow::-webkit-scrollbar{display:none}
+#track{position:relative;height:100%}
+#stage{position:sticky;left:0;height:100%;overflow:hidden}
+.snap{position:absolute;top:0;width:2px;height:1px;scroll-snap-align:center;pointer-events:none}
+.card{position:absolute;left:50%;top:44%;width:var(--s);height:var(--s);margin:calc(var(--s)/-2) 0 0 calc(var(--s)/-2);padding:calc(var(--s)*.08);border-radius:10px;overflow:hidden;text-align:left;display:flex;align-items:flex-end;will-change:transform;-webkit-box-reflect:below 3px linear-gradient(transparent 62%,rgba(0,0,0,.34))}
+.card svg{position:absolute;right:0;top:0;width:100%;height:46%;opacity:.2}
+.card b{position:relative;line-height:1.02;font-weight:800;letter-spacing:-.03em;width:100%}
+#empty{padding:0 28px;align-self:center;text-align:center;color:var(--dim)}
+#empty strong{display:block;color:var(--ink);font-size:24px;line-height:1.15;margin-bottom:8px}
+#strip{display:flex;height:44px;margin:0 20px;align-items:center;touch-action:none}
+#strip i{flex:1;height:8px;margin:0 1.5px;border-radius:3px;transition:height .15s}
+#strip i.on{height:26px;box-shadow:0 0 0 2px #000,0 0 0 3.5px #fff}
+#bar{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 20px 0;width:100%;max-width:560px;margin:auto}
+</style>
+<main id="home">
+  <header><h1>Tessere</h1><p id="hint" hidden>Per usarla offline: Condividi, poi Aggiungi alla schermata Home. Carica le tessere dopo, dall’icona.</p></header>
+  <div id="flow" aria-label="Galleria delle tessere"><div id="track"><div id="stage"></div></div></div>
+  <div id="empty" hidden><strong>Nessuna tessera</strong>Aggiungi la prima da uno screenshot, oppure ripristina un backup.</div>
+  <div id="strip" aria-hidden="true"></div>
+  <div id="bar"><button class="btn" id="bBackup">Backup</button><button class="btn main" id="bAdd">Aggiungi</button></div>
+</main>
+
+<style>
+dialog{border:0;padding:0;margin:0;color:var(--ink);width:100%;max-width:none;height:100dvh;max-height:none;background:#000}
+dialog::backdrop{background:#000}
+#view[open]{display:flex;flex-direction:column}
+#vHead{padding:calc(env(safe-area-inset-top) + 16px) 20px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+#vHead h2{margin:0;font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}
+#vHead .btn{background:rgba(0,0,0,.28);color:#fff;flex:none}
+#vCode{flex:1;background:#fff;color:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden}
+#vCode svg{display:block;flex:none}
+#vNum{font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:.04em;padding:0 16px;text-align:center;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#vBar{background:#fff;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 20px calc(env(safe-area-inset-bottom) + 14px)}
+#vBar .btn{background:#ececea;color:#000}#vBar .btn.bad{color:#b3180c}
+#vBar .btn.sure{background:#b3180c;color:#fff}
+#view[open]{animation:flip .34s cubic-bezier(.2,.8,.3,1)}
+@keyframes flip{from{transform:perspective(1100px) rotateY(-88deg) scale(.6)}to{transform:perspective(1100px) rotateY(0) scale(1)}}
+</style>
+<dialog id="view" aria-labelledby="vName">
+  <div id="vHead"><h2 id="vName"></h2><button class="btn" id="vClose">Chiudi</button></div>
+  <div id="vCode"><div id="vSvg"></div><div id="vNum"></div></div>
+  <div id="vBar"><button class="btn" id="vEdit">Modifica</button><button class="btn bad" id="vDel">Elimina</button></div>
+</dialog>
+
+<style>
+.sheet{overflow-y:auto}
+.sheet>form,.sheet>div{max-width:560px;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 24px);display:grid;gap:16px}
+.sheet h2{margin:0;font-size:28px;letter-spacing:-.02em}
+.sheet p{margin:0;color:var(--dim)}
+.sheet label{display:grid;gap:6px;font-size:15px;color:var(--dim)}
+.sheet input:not([type=file]):not([type=color]),.sheet select,.sheet textarea{width:100%;min-height:50px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:17px}
+.sheet textarea{min-height:150px;font-size:16px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.file{position:relative;overflow:hidden;cursor:pointer}
+.sheet label.file{display:inline-flex;font-size:17px;color:#000}.sheet label.file.dark{color:var(--ink)}
+.file input{position:absolute;inset:0;opacity:0;font-size:60px;cursor:pointer}
+.file:focus-within{outline:3px solid #fff;outline-offset:3px}
+#cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
+#cols button{height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.18)}
+#cols button[aria-pressed=true]{box-shadow:0 0 0 3px #000,0 0 0 6px #fff}
+#cols input{width:100%;height:44px;padding:0;border:0;border-radius:10px;background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);cursor:pointer}
+#cols input::-webkit-color-swatch-wrapper,#cols input::-webkit-color-swatch{opacity:0}
+.msg{min-height:1.4em;font-size:16px;color:var(--ink)!important}
+#fPrev{background:#fff;border-radius:12px;display:grid;place-items:center;padding:12px 0;overflow:hidden}
+</style>
+<dialog id="edit" class="sheet" aria-labelledby="eTitle"><form id="eForm" novalidate autocomplete="off">
+  <h2 id="eTitle"></h2>
+  <label class="btn main file">Leggi da screenshot o foto<input type="file" id="fImg" accept="image/*"></label>
+  <p class="msg" id="eMsg" role="status"></p>
+  <label>Nome<input id="fName" maxlength="40" enterkeyhint="done"></label>
+  <label>Codice<input id="fCode" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+  <label>Tipo di codice<select id="fType"></select></label>
+  <div id="fPrev" hidden></div>
+  <div><p style="font-size:15px;margin-bottom:8px">Colore</p><div id="cols"></div></div>
+  <div class="row"><button type="button" class="btn" id="eCancel">Annulla</button><button class="btn main">Salva</button></div>
+</form></dialog>
+
+<dialog id="back" class="sheet" aria-labelledby="kTitle"><div>
+  <h2 id="kTitle">Backup</h2>
+  <p>Le tessere stanno solo su questo dispositivo. Salvane una copia: se elimini l’app dalla Home, spariscono.</p>
+  <div class="row"><button class="btn main" id="kShare">Salva file</button><button class="btn" id="kCopy">Copia testo</button></div>
+  <label class="btn file dark">Ripristina da file<input type="file" id="kFile" accept=".json,application/json,text/plain"></label>
+  <label>Oppure incolla qui il testo di un backup<textarea id="kText" spellcheck="false" autocapitalize="off"></textarea></label>
+  <button class="btn" id="kPaste">Ripristina dal testo</button>
+  <p class="msg" id="kMsg" role="status"></p>
+  <button class="btn" id="kClose">Chiudi</button>
+</div></dialog>
+
+<script src="librerie.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'tessere-v1';
+const TYPES = {EAN_13:'EAN-13 (13 cifre)', EAN_8:'EAN-8 (8 cifre)', CODE_128:'Code 128', CODE_39:'Code 39', ITF:'ITF (2 di 5)', QR_CODE:'QR'};
+const JSB = {EAN_13:'EAN13', EAN_8:'EAN8', CODE_128:'CODE128', CODE_39:'CODE39', ITF:'ITF'};
+const COLORS = ['#183f7c','#1a2f73','#0077c8','#00838f','#1f7a3d','#7cb518','#f7d417','#f28c1b','#db3737','#8e1b3a','#c2378f','#5b3a9e','#6b4a2f','#e9e6df','#5f6368','#232325'];
+
+/* ---------- dati ---------- */
+let cards = [], pos = 0, current = null, editing = null, color = COLORS[0];
+const clean = c => {
+  const x = {id: String(c.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7)), name: String(c.name || '').trim().slice(0, 40), code: String(c.code || ''), type: c.type, color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : COLORS[0]};
+  return x.name && x.code && TYPES[x.type] && !check(x.type, x.code) ? x : null;
+};
+const sort = () => cards.sort((a, b) => a.name.localeCompare(b.name, 'it', {sensitivity: 'base', numeric: true}));
+function save() {
+  sort();
+  try { localStorage.setItem(KEY, JSON.stringify(cards)); return true; } catch { return false; }
+}
+async function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch {}
+  if (raw === null) {
+    try { const r = await fetch('tessere.json'); if (r.ok) raw = JSON.stringify((await r.json()).tessere); } catch {}
+  }
+  try { cards = (JSON.parse(raw) || []).map(clean).filter(Boolean); } catch { cards = []; }
+  sort();
+}
+
+/* ---------- codici ---------- */
+const eanSum = s => { let t = 0; for (let i = s.length - 1, w = 3; i >= 0; i--, w = 4 - w) t += s[i] * w; return (10 - t % 10) % 10; };
+function check(type, code) {
+  if (!code) return 'Manca il codice.';
+  const n = {EAN_13: 13, EAN_8: 8}[type];
+  if (n) {
+    if (!new RegExp('^\\d{' + n + '}$').test(code)) return 'Servono esattamente ' + n + ' cifre, zeri iniziali compresi.';
+    if (eanSum(code.slice(0, -1)) !== +code.at(-1)) return 'L’ultima cifra non torna: ricontrolla il numero.';
+  }
+  if (type === 'ITF' && !/^(\d\d)+$/.test(code)) return 'Servono solo cifre, in numero pari.';
+  if (type === 'CODE_39' && !/^[0-9A-Z\-. $/+%]+$/.test(code)) return 'Code 39 accetta solo maiuscole, cifre e pochi simboli.';
+  if (type === 'CODE_128' && !/^[\x00-\x7f]+$/.test(code)) return 'Code 128 non accetta lettere accentate.';
+  return '';
+}
+function bits(c) {
+  const o = {};
+  JsBarcode(o, c.code, {format: JSB[c.type], flat: true, displayValue: false});
+  return o.encodings.map(e => e.data).join('');
+}
+function qr(c) {
+  const q = qrcode(0, 'M');
+  q.addData(unescape(encodeURIComponent(c.code)), 'Byte'); q.make();
+  return q;
+}
+function path(c) { /* un'unità per modulo */
+  let d = '';
+  if (c.type === 'QR_CODE') {
+    const q = qr(c), n = q.getModuleCount();
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    return {d, w: n, h: n, quiet: 4};
+  }
+  const b = bits(c);
+  for (const m of b.matchAll(/1+/g)) d += `M${m.index} 0h${m[0].length}v1h-${m[0].length}z`;
+  return {d, w: b.length, h: 1, quiet: 10};
+}
+function draw(c, maxW, maxH) { /* moduli larghi un numero intero di pixel reali */
+  const p = path(c), dpr = devicePixelRatio || 1, isQr = c.type === 'QR_CODE';
+  const room = isQr ? Math.min(maxW, maxH, 420) : Math.min(maxW, 620);
+  const full = p.w + 2 * p.quiet;
+  const k = Math.floor(room / full * dpr) / dpr || room / full;
+  const w = full * k, h = isQr ? w : Math.min(maxH, Math.max(110, w * .5));
+  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Codice della tessera" width="${w}" height="${h}" viewBox="${-p.quiet} ${isQr ? -p.quiet : 0} ${full} ${isQr ? full : 1}" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="${p.d}" fill="#000"/></svg>`;
+}
+const lum = h => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(h.substr(i, 2), 16) / 255; return v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+const inkOn = h => lum(h) > .3 ? '#000' : '#fff';
+const pretty = c => /^\d+$/.test(c.code) ? c.code.replace(/(\d{3})(?=\d)/g, '$1 ') : c.code;
+
+/* ---------- galleria ---------- */
+const flow = $('flow'), stage = $('stage'), track = $('track'), strip = $('strip');
+let S = 200, STEP = 110, els = [];
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+function build() {
+  const none = !cards.length;
+  flow.hidden = strip.hidden = none; $('empty').hidden = !none;
+  stage.replaceChildren(); strip.replaceChildren();
+  track.querySelectorAll('.snap').forEach(e => e.remove());
+  els = cards.map((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'card'; b.style.background = c.color; b.style.color = inkOn(c.color);
+    try { const p = path(c), q = c.type === 'QR_CODE'; b.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${p.w} ${q ? p.h * .46 : 1}" preserveAspectRatio="${q ? 'xMidYMin slice' : 'none'}"><path d="${p.d}" fill="currentColor"/></svg>`; } catch {}
+    const t = document.createElement('b'); t.textContent = c.name; b.append(t);
+    b.onclick = () => i === Math.round(pos) ? open(c) : go(i);
+    stage.append(b);
+    const s = document.createElement('span'); s.className = 'snap'; track.append(s);
+    const k = document.createElement('i'); k.style.background = c.color; strip.append(k);
+    return b;
+  });
+  layout();
+}
+function layout() {
+  if (!cards.length) return;
+  const W = flow.clientWidth, H = flow.clientHeight, keep = Math.min(Math.round(pos), cards.length - 1);
+  if (!W || !H) return;
+  S = Math.min(W * .52, H * .66, 380); STEP = S * .5;
+  stage.style.width = W + 'px'; stage.style.setProperty('--s', S + 'px');
+  track.style.width = W + (cards.length - 1) * STEP + 'px';
+  track.querySelectorAll('.snap').forEach((e, i) => e.style.left = W / 2 + i * STEP - 1 + 'px');
+  els.forEach(b => { /* il nome si adatta alla scheda */
+    const t = b.lastChild; let f = S * .19;
+    t.style.fontSize = f + 'px';
+    while (f > S * .08 && (t.scrollWidth > t.clientWidth || t.offsetHeight > S * .5)) t.style.fontSize = (f *= .93) + 'px';
+  });
+  flow.scrollLeft = keep * STEP; pos = keep; paint();
+}
+function paint() {
+  const mid = Math.round(pos);
+  els.forEach((b, i) => {
+    const d = i - pos, a = Math.abs(d), t = Math.max(-1, Math.min(1, d));
+    b.style.visibility = a > 7 ? 'hidden' : '';
+    b.style.zIndex = 100 - Math.round(a * 10);
+    b.style.transform = `translateX(${t * S * .66 + (d - t) * S * .24}px) perspective(${S * 2.6}px) translateZ(${-Math.abs(t) * S * .32}px) rotateY(${-t * 58}deg)`;
+    b.style.filter = `brightness(${1 - Math.min(a, 1) * .22})`;
+    b.tabIndex = i === mid ? 0 : -1;
+    strip.children[i].className = i === mid ? 'on' : '';
+  });
+}
+const go = (i, smooth = true) => flow.scrollTo({left: Math.max(0, Math.min(cards.length - 1, i)) * STEP, behavior: smooth && !calm.matches ? 'smooth' : 'instant'});
+let tick = 0;
+flow.addEventListener('scroll', () => { if (!tick) tick = requestAnimationFrame(() => { tick = 0; pos = Math.max(0, Math.min(cards.length - 1, flow.scrollLeft / STEP)); paint(); }); });
+const scrub = e => { const r = strip.getBoundingClientRect(); go(Math.floor((e.clientX - r.left) / r.width * cards.length), false); };
+strip.addEventListener('pointerdown', e => { strip.setPointerCapture(e.pointerId); scrub(e); });
+strip.addEventListener('pointermove', e => { if (strip.hasPointerCapture(e.pointerId)) scrub(e); });
+addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]') || !cards.length) return;
+  const s = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+  if (s) { e.preventDefault(); go(Math.round(pos) + s); }
+});
+const ro = new ResizeObserver(() => { layout(); if ($('view').open) showCode(); });
+ro.observe(flow); ro.observe($('vCode'));
+
+/* ---------- tessera aperta ---------- */
+let lock = null;
+async function awake() { try { lock = await navigator.wakeLock?.request('screen'); if (!$('view').open) sleep(); } catch {} }
+function sleep() { lock?.release().catch(() => {}); lock = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('view').open) awake(); });
+function showCode() {
+  const b = $('vCode');
+  try { $('vSvg').innerHTML = draw(current, b.clientWidth, Math.max(100, b.clientHeight - 90)); } catch { $('vSvg').textContent = 'Codice non disegnabile'; }
+}
+function open(c) {
+  current = c;
+  $('vName').textContent = c.name; $('vHead').style.background = c.color; $('vHead').style.color = inkOn(c.color);
+  $('vNum').textContent = pretty(c);
+  resetDel(); $('view').showModal(); showCode(); awake();
+}
+const resetDel = () => { $('vDel').textContent = 'Elimina'; $('vDel').classList.remove('sure'); };
+$('view').addEventListener('close', sleep);
+$('vClose').onclick = () => $('view').close();
+$('vDel').onclick = () => {
+  if (!$('vDel').classList.contains('sure')) { $('vDel').textContent = 'Tocca per confermare'; $('vDel').classList.add('sure'); return; }
+  cards = cards.filter(c => c !== current); save(); $('view').close(); build();
+};
+$('vEdit').onclick = () => { const c = current; $('view').close(); form(c); };
+
+/* ---------- aggiungi e modifica ---------- */
+$('fType').innerHTML = Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+function palette() {
+  const list = COLORS.includes(color) ? COLORS : [color, ...COLORS];
+  $('cols').replaceChildren(...list.map(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.style.background = c;
+    b.ariaLabel = 'Colore ' + c; b.ariaPressed = String(c === color); b.onclick = () => { color = c; palette(); }; return b;
+  }));
+  const i = document.createElement('input'); i.type = 'color'; i.value = color; i.ariaLabel = 'Altro colore';
+  i.onchange = () => { color = i.value; palette(); }; $('cols').append(i);
+}
+const read = () => ({name: $('fName').value.trim(), code: $('fType').value === 'CODE_128' || $('fType').value === 'QR_CODE' || $('fType').value === 'CODE_39' ? $('fCode').value.trim() : $('fCode').value.replace(/\s/g, ''), type: $('fType').value, color});
+function preview() {
+  const c = read(), bad = check(c.type, c.code), box = $('fPrev');
+  box.hidden = !!bad;
+  if (!bad) try { box.innerHTML = draw(c, box.clientWidth, 130); } catch { box.hidden = true; }
+}
+$('fCode').oninput = $('fType').onchange = preview;
+function form(c) {
+  editing = c || null; color = c ? c.color : COLORS[0];
+  $('eTitle').textContent = c ? 'Modifica tessera' : 'Nuova tessera'; $('eMsg').textContent = '';
+  $('fName').value = c?.name || ''; $('fCode').value = c?.code || ''; $('fType').value = c?.type || 'EAN_13'; $('fImg').value = '';
+  palette(); $('edit').showModal(); $('edit').scrollTop = 0; preview();
+}
+$('bAdd').onclick = () => form();
+$('eCancel').onclick = () => $('edit').close();
+$('eForm').onsubmit = e => {
+  e.preventDefault();
+  const c = read(), bad = !c.name ? 'Manca il nome.' : check(c.type, c.code) || (cards.some(x => x !== editing && x.code === c.code && x.type === c.type) ? 'Hai già una tessera con questo codice.' : '');
+  if (bad) { $('eMsg').textContent = bad; $('eMsg').scrollIntoView({block: 'center'}); return; }
+  let it = editing;
+  if (it) Object.assign(it, c); else cards.push(it = clean(c));
+  const ok = save();
+  pos = cards.indexOf(it); build();
+  if (ok) $('edit').close(); else { editing = it; $('eMsg').textContent = 'Il telefono non ha permesso di salvare: la tessera sparirà alla chiusura.'; }
+};
+
+/* ---------- lettura da immagine ---------- */
+const Z = window.ZXing;
+const hints = new Map([[Z.DecodeHintType.TRY_HARDER, true], [Z.DecodeHintType.POSSIBLE_FORMATS, ['EAN_13','EAN_8','UPC_A','CODE_128','CODE_39','ITF','QR_CODE','AZTEC','PDF_417','DATA_MATRIX'].map(f => Z.BarcodeFormat[f])]]);
+function tryRead(src, x, y, w, h) { /* ritaglio con margine bianco intorno */
+  const m = 60, k = Math.min(1, 1100 / w), c = document.createElement('canvas');
+  c.width = Math.round(w * k) + 2 * m; c.height = Math.round(h * k) + 2 * m;
+  const g = c.getContext('2d', {willReadFrequently: true});
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, x, y, w, h, m, m, c.width - 2 * m, c.height - 2 * m);
+  const r = new Z.MultiFormatReader(); r.setHints(hints);
+  try { return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)))); } catch { return null; }
+}
+async function scan(img) {
+  const W = img.width, H = img.height;
+  for (const f of [1, .55, .35, .2]) for (const inset of [.055, 0, .12]) for (let y = 0; y <= 1 - f + 1e-6; y += f / 2) {
+    const r = tryRead(img, W * inset, H * y, W * (1 - 2 * inset), H * f);
+    if (r) return r;
+    await new Promise(r => setTimeout(r));
+  }
+  return null;
+}
+function mainColor(img) { /* la tinta satura più diffusa */
+  const c = document.createElement('canvas'); c.width = 80; c.height = Math.max(1, Math.round(80 * img.height / img.width));
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data, bins = {};
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, gg, b] = d.slice(i, i + 3), hi = Math.max(r, gg, b), lo = Math.min(r, gg, b);
+    if (hi < 60 || hi - lo < hi * .3) continue;
+    const q = (bins[[r >> 4, gg >> 4, b >> 4]] ||= [0, 0, 0, 0]); q[0]++; q[1] += r; q[2] += gg; q[3] += b;
+  }
+  const top = Object.values(bins).sort((a, b) => b[0] - a[0])[0];
+  return top && top[0] > d.length / 4 * .03 ? '#' + top.slice(1).map(v => Math.round(v / top[0]).toString(16).padStart(2, '0')).join('') : null;
+}
+$('fImg').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const say = t => $('eMsg').textContent = t, url = URL.createObjectURL(f);
+  say('Leggo il codice…');
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const r = await scan(img);
+    if (!r) { say('Non trovo un codice. Ritaglia l’immagine attorno al codice o scrivilo a mano.'); return; }
+    let type = Z.BarcodeFormat[r.getBarcodeFormat()], code = r.getText();
+    if (type === 'UPC_A') { type = 'EAN_13'; code = code.padStart(13, '0'); }
+    if (!TYPES[type]) { say('Il codice è di tipo ' + type + ', che l’app non sa ancora disegnare.'); return; }
+    $('fCode').value = code; $('fType').value = type;
+    const col = mainColor(img); if (col) { color = col; palette(); }
+    preview(); say($('fName').value ? 'Codice letto.' : 'Codice letto. Scrivi il nome e salva.');
+  } catch { say('Non riesco ad aprire questa immagine.'); }
+  finally { URL.revokeObjectURL(url); e.target.value = ''; }
+};
+
+/* ---------- backup ---------- */
+const dump = () => JSON.stringify({app: 'tessere', versione: 1, tessere: cards}, null, 1);
+const tell = t => $('kMsg').textContent = t;
+$('bBackup').onclick = () => { tell(''); $('kText').value = ''; $('back').showModal(); };
+$('kClose').onclick = () => $('back').close();
+$('kShare').onclick = async () => {
+  const f = new File([dump()], 'tessere-backup.json', {type: 'application/json'});
+  try {
+    if (navigator.canShare?.({files: [f]})) { await navigator.share({files: [f]}); tell('Fatto.'); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  $('kText').value = dump(); tell('Qui non posso salvare file. Il backup è nel riquadro: copialo e conservalo in Note.');
+};
+$('kCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(dump()); tell('Copiato. Incollalo in Note.'); }
+  catch { $('kText').value = dump(); $('kText').select(); tell('Seleziona e copia il testo qui sopra.'); }
+};
+function restore(txt) {
+  try {
+    const j = JSON.parse(txt), list = (Array.isArray(j) ? j : j.tessere).map(clean), good = list.filter(Boolean);
+    let n = 0;
+    for (const c of good) if (!cards.some(x => x.code === c.code && x.type === c.type)) { if (cards.some(x => x.id === c.id)) c.id += '-' + Date.now().toString(36); cards.push(c); n++; }
+    const ok = save(); build();
+    tell((n === 1 ? '1 tessera aggiunta' : n + ' tessere aggiunte') + (good.length - n ? `, ${good.length - n} già presenti` : '') + (list.length - good.length ? `, ${list.length - good.length} non valide` : '') + '.' + (ok ? '' : ' Il telefono però non ha permesso di salvarle.'));
+  } catch { tell('Questo non sembra un backup delle tessere.'); }
+}
+$('kFile').onchange = async e => { const f = e.target.files[0]; if (f) restore(await f.text()); e.target.value = ''; };
+$('kPaste').onclick = () => restore($('kText').value);
+
+/* ---------- avvio ---------- */
+load().then(build);
+const framed = self !== top;
+$('hint').hidden = framed || navigator.standalone || matchMedia('(display-mode:standalone)').matches;
+if (!framed) {
+  navigator.serviceWorker?.register('sw.js').catch(() => {});
+  navigator.storage?.persist?.().catch(() => {});
+}
+}
+</script>
+</body>
+</html>
