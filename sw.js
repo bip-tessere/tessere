@@ -1,5 +1,5 @@
 // Per pubblicare una modifica all'app, cambia il numero di versione.
-const CACHE = 'tessere-app-3';
+const CACHE = 'tessere-app-4';
 const FILES = ['./', 'index.html', 'librerie.js', 'manifest.webmanifest', 'icona.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

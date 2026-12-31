@@ -35,6 +35,7 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 <style>
 #home{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding:env(safe-area-inset-top) 0 max(env(safe-area-inset-bottom),10px)}
 #hint{margin:0;padding:12px 20px 0;font-size:15px;color:var(--dim)}
+#bInstall{display:flex;margin-top:10px;color:var(--ink)}
 #flow{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;position:relative}
 #flow::-webkit-scrollbar{display:none}
 #track{position:relative;height:100%}
@@ -55,7 +56,7 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 #empty .btn{margin-top:20px}
 </style>
 <main id="home">
-  <header><h1 class="sr">Tessere</h1><p id="hint" hidden>Per usarla offline: Condividi, poi Aggiungi alla schermata Home. Carica le tessere dopo, dall’icona.</p></header>
+  <header><h1 class="sr">Tessere</h1><div id="hint" hidden><span id="hintText"></span> <button class="btn" id="bInstall" hidden>Installa</button></div></header>
   <div id="flow" aria-label="Galleria delle tessere"><div id="track"><div id="stage"></div></div></div>
   <div id="empty" hidden><strong>Nessuna tessera</strong>Aggiungi la prima da uno screenshot, oppure ripristina un backup.<br><button class="btn main" id="bFirst">Aggiungi tessera</button></div>
   <div id="strip" aria-hidden="true"></div>
@@ -138,7 +139,7 @@ dialog::backdrop{background:#000}
 
 <dialog id="back" class="sheet" aria-labelledby="kTitle"><div>
   <h2 id="kTitle">Backup</h2>
-  <p>Le tessere stanno solo su questo dispositivo. Salvane una copia: se elimini l’app dalla Home, spariscono.</p>
+  <p>Le tessere stanno solo su questo dispositivo. Salvane una copia: se elimini l’app o cancelli i dati del browser, spariscono.</p>
   <div class="row"><button class="btn main" id="kShare">Salva file</button><button class="btn" id="kCopy">Copia testo</button></div>
   <label class="btn file dark">Ripristina da file<input type="file" id="kFile" accept=".json,application/json,text/plain"></label>
   <label>Oppure incolla qui il testo di un backup<textarea id="kText" spellcheck="false" autocapitalize="off"></textarea></label>
@@ -152,6 +153,9 @@ dialog::backdrop{background:#000}
 {
 const $ = id => document.getElementById(id);
 const KEY = 'tessere-v1';
+const framed = self !== top;
+const ANDROID = /Android/i.test(navigator.userAgent);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const TYPES = {EAN_13:'EAN-13 (13 cifre)', EAN_8:'EAN-8 (8 cifre)', CODE_128:'Code 128', CODE_39:'Code 39', ITF:'ITF (2 di 5)', QR_CODE:'QR'};
 const JSB = {EAN_13:'EAN13', EAN_8:'EAN8', CODE_128:'CODE128', CODE_39:'CODE39', ITF:'ITF'};
 const COLORS = ['#183f7c','#1a2f73','#0077c8','#00838f','#1f7a3d','#7cb518','#f7d417','#f28c1b','#db3737','#8e1b3a','#c2378f','#5b3a9e','#6b4a2f','#e9e6df','#5f6368','#232325'];
@@ -500,6 +504,12 @@ $('kShare').onclick = async () => {
   try {
     if (navigator.canShare?.({files: [f]})) { await navigator.share({files: [f]}); tell('Fatto.'); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
+  if (!framed && !IOS) { /* Chrome non condivide i .json: lo scarica */
+    const a = document.createElement('a'), u = URL.createObjectURL(f);
+    a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    tell('Backup scaricato: lo trovi nella cartella Download, come ' + f.name + '.'); return;
+  }
   $('kText').value = dump(); tell('Qui non posso salvare file. Il backup è nel riquadro: copialo e conservalo in Note.');
 };
 $('kCopy').onclick = async () => {
@@ -520,7 +530,16 @@ $('kPaste').onclick = () => restore($('kText').value);
 
 /* ---------- avvio ---------- */
 load().then(build);
-const framed = self !== top;
+$('hintText').textContent = ANDROID
+  ? 'Per usarla offline apri il menu di Chrome (⋮) e scegli Aggiungi a schermata Home o Installa app.'
+  : 'Per usarla offline: Condividi, poi Aggiungi alla schermata Home. Carica le tessere dopo, dall’icona.';
+let ask = null;
+addEventListener('beforeinstallprompt', e => { /* solo Android e Chrome: pulsante diretto */
+  e.preventDefault(); ask = e;
+  $('hintText').textContent = 'Installala per usarla offline, senza aprire il browser.'; $('bInstall').hidden = false;
+});
+$('bInstall').onclick = async () => { const e = ask; ask = null; $('bInstall').hidden = true; try { await e.prompt(); } catch {} };
+addEventListener('appinstalled', () => { $('hint').hidden = true; });
 $('hint').hidden = framed || navigator.standalone || matchMedia('(display-mode:standalone)').matches;
 if (!framed) {
   navigator.serviceWorker?.register('sw.js').catch(() => {});
